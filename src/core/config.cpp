@@ -52,6 +52,9 @@ void setLiveTyping(bool on) { set("live", on); }
 int pauseMs() { return std::clamp(get("pauseMs", 600).toInt(), 200, 3000); }
 void setPauseMs(int ms) { set("pauseMs", ms); }
 
+bool pauseMedia() { return get("media/pause", false).toBool(); }
+void setPauseMedia(bool on) { set("media/pause", on); }
+
 bool autoPaste() { return get("output/paste", true).toBool(); }
 void setAutoPaste(bool on) { set("output/paste", on); }
 

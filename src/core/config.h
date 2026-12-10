@@ -33,6 +33,9 @@ void setLiveTyping(bool on);
 int pauseMs();                 // a pause this long ends a phrase
 void setPauseMs(int ms);
 
+bool pauseMedia();             // pause MPRIS players while dictating
+void setPauseMedia(bool on);
+
 bool autoPaste();              // false = copy to clipboard only
 void setAutoPaste(bool on);
 

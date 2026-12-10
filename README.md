@@ -30,6 +30,8 @@ its key, recognises speech on your computer and types the result into the active
   25 European languages, both with punctuation and fast on an ordinary processor (sherpa-onnx).
   Whisper for 99 languages, on the GPU through Vulkan (whisper.cpp).
 - Tap the key to start and stop, or hold it while you speak.
+- **Pause media**: if you want, pauses the KDE media players (MPRIS) while you dictate and resumes
+  them when the recording stops.
 - Recognition runs locally. Audio stays in memory and is never written to disk or sent anywhere.
 - Made for Wayland: on KDE, GNOME and COSMIC the hotkey and pasting go through the desktop portals,
   with no root. On **niri, Hyprland, sway** and other tiling compositors Sotto shows the binding

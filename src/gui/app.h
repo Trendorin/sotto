@@ -9,6 +9,7 @@
 
 class GlobalShortcut;
 class Listener;
+class MediaPause;
 class ModelDownloader;
 class Overlay;
 class Recorder;
@@ -61,6 +62,7 @@ private:
     TextOutput *m_output;
     GlobalShortcut *m_shortcut;
     ModelDownloader *m_downloader;
+    MediaPause *m_media;
     Overlay *m_overlay;
     QSystemTrayIcon *m_tray;
     QAction *m_toggleAction;

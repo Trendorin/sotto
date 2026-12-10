@@ -23,6 +23,14 @@ Turn **Type each phrase as soon as I pause** off to get everything in one paste 
 stops. The phrases are still recognised while you speak, so even then you only wait for the last
 one.
 
+## Media playback
+
+**Pause media while I dictate** pauses the players that are playing when dictation starts and
+resumes them when the recording stops. It uses MPRIS - players without it keep playing.
+
+Only players that were already playing are touched. If you resume one of them yourself and pause it
+again during the dictation, it is left paused afterwards.
+
 ## Pasting
 
 The text goes into the active window through the clipboard and the paste keys.

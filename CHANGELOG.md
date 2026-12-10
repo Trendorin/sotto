@@ -5,6 +5,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Pause media while dictating** (off by default): pauses the MPRIS players that are playing when
+  dictation starts and resumes them when the recording stops. A player the user resumes and pauses
+  again during the dictation is left alone.
+
+### Fixed
+- The settings window no longer stretches its labels and fields apart when it is tall (for example
+  tiled to the full screen height): the download log fills the free space instead.
+
 ## [2.0.1] — 2026-10-22
 
 ### Fixed

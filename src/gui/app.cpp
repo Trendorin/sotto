@@ -11,6 +11,7 @@
 #include "gui/settingsdialog.h"
 #include "gui/uninstaller.h"
 #include "system/desktop.h"
+#include "system/media.h"
 #include "system/output.h"
 #include "system/shortcut.h"
 
@@ -37,6 +38,7 @@ App::App(QObject *parent)
     , m_output(new TextOutput(this))
     , m_shortcut(new GlobalShortcut(this))
     , m_downloader(new ModelDownloader(this))
+    , m_media(new MediaPause(this))
     , m_overlay(new Overlay)
     , m_tray(new QSystemTrayIcon(this))
 {
@@ -191,8 +193,12 @@ void App::startRecording()
         showSettings();
         return;
     }
-    if (!m_recorder->start(Config::inputDevice()))
+    if (Config::pauseMedia())
+        m_media->pausePlaying();
+    if (!m_recorder->start(Config::inputDevice())) {
+        m_media->resumeNow();
         return;
+    }
 
     m_unloadTimer.stop();
     m_gpu = Gpu::configured();
@@ -214,6 +220,7 @@ void App::stopRecording()
     if (m_state != State::Recording)
         return;
     m_recorder->stop();
+    m_media->resumePaused();
     m_pressClock.invalidate();
     m_listener->finish();
     setState(State::Finishing);
@@ -224,6 +231,7 @@ void App::cancel()
 {
     if (m_state != State::Idle) {
         m_recorder->stop();
+        m_media->resumePaused();
         m_listener->cancel();
         m_transcriber->cancel(m_session);
     }
@@ -315,6 +323,7 @@ void App::onError(const QString &message)
     qCWarning(lcSotto) << "error:" << message;
     if (m_state != State::Idle) {
         m_recorder->stop();
+        m_media->resumePaused();
         m_listener->cancel();
         m_transcriber->cancel(m_session);
     }

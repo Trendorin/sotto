@@ -309,6 +309,12 @@ QWidget *SettingsDialog::recordingPage()
     m_pause->setSuffix(tr(" ms"));
     form->addRow(tr("Pause that ends a phrase:"), m_pause);
 
+    m_pauseMedia = new QCheckBox(tr("Pause media while I dictate"));
+    m_pauseMedia->setToolTip(tr("Media players are paused when dictation starts and resumed "
+                                "when the recording stops."));
+    form->addRow(tr("Playback:"), m_pauseMedia);
+    form->addRow(QString(), hint(tr("Uses MPRIS.")));
+
     m_paste = new QRadioButton(tr("Paste into the active window"));
     m_copyOnly = new QRadioButton(tr("Only copy to the clipboard"));
     form->addRow(tr("Result:"), m_paste);
@@ -403,6 +409,7 @@ void SettingsDialog::load()
     updateShortcutLabel();
     m_live->setChecked(Config::liveTyping());
     m_pause->setValue(Config::pauseMs());
+    m_pauseMedia->setChecked(Config::pauseMedia());
     (Config::autoPaste() ? m_paste : m_copyOnly)->setChecked(true);
     m_pasteKeys->setEnabled(Config::autoPaste());
     m_inputMethod->setEnabled(Config::autoPaste());
@@ -562,6 +569,7 @@ void SettingsDialog::accept()
     Config::setInputDevice(m_microphone->currentData().toByteArray());
     Config::setLiveTyping(m_live->isChecked());
     Config::setPauseMs(m_pause->value());
+    Config::setPauseMedia(m_pauseMedia->isChecked());
     Config::setAutoPaste(m_paste->isChecked());
     Config::setPasteKeys(m_pasteKeys->currentData().toString());
     Config::setInputMethod(m_inputMethod->currentData().toString());

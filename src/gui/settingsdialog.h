@@ -71,6 +71,7 @@ private:
     QPlainTextEdit *m_bindingSnippet;
     QCheckBox *m_live;
     QSpinBox *m_pause;
+    QCheckBox *m_pauseMedia;
 
     QRadioButton *m_paste;
     QRadioButton *m_copyOnly;
