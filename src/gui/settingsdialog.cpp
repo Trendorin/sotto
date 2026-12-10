@@ -26,6 +26,7 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QSizePolicy>
 #include <QSpinBox>
 #include <QTabWidget>
 #include <QTimer>
@@ -37,6 +38,8 @@ static QLabel *hint(const QString &text)
     auto *label = new QLabel(text);
     label->setEnabled(false); // themed "secondary text" look
     label->setWordWrap(true);
+    // A tall (tiled) window must not stretch the hint rows: only the download log grows.
+    label->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     return label;
 }
 
@@ -62,13 +65,19 @@ private:
     }
 };
 
-// A tab page: the form, then a stretch so it stays at the top.
-static QWidget *page(QFormLayout *form)
+// A tab page: the form, then a stretch so it stays at the top. `grows` pages hand the extra height
+// to their form, where the one expanding widget (the download log) fills it.
+static QWidget *page(QFormLayout *form, bool grows = false)
 {
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     auto *w = new QWidget;
     auto *l = new QVBoxLayout(w);
-    l->addLayout(form);
-    l->addStretch();
+    if (grows) {
+        l->addLayout(form, 1);
+    } else {
+        l->addLayout(form);
+        l->addStretch();
+    }
     return w;
 }
 
@@ -134,6 +143,7 @@ QWidget *SettingsDialog::recognitionPage()
     m_sourceLink = new QLabel;
     m_sourceLink->setOpenExternalLinks(true);
     m_sourceLink->setTextInteractionFlags(Qt::TextBrowserInteraction);
+    m_sourceLink->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     auto *sourceRow = new QHBoxLayout;
     sourceRow->addWidget(m_source);
     sourceRow->addWidget(m_sourceLink, 1);
@@ -152,7 +162,8 @@ QWidget *SettingsDialog::recognitionPage()
 
     m_downloadLog = new QPlainTextEdit;
     m_downloadLog->setReadOnly(true);
-    m_downloadLog->setMaximumHeight(96);
+    m_downloadLog->setMinimumHeight(96);
+    m_downloadLog->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     m_downloadLog->setLineWrapMode(QPlainTextEdit::NoWrap);
     m_downloadLog->setPlaceholderText(tr("The download log appears here: server, redirects, checksum."));
     m_downloadLog->setToolTip(tr("Also saved to %1").arg(Models::logFile()));
@@ -243,7 +254,7 @@ QWidget *SettingsDialog::recognitionPage()
             QMessageBox::warning(this, tr("Model download"), tr("Could not download the model:\n%1").arg(error));
         fillModels();
     });
-    return page(form);
+    return page(form, true);
 }
 
 QWidget *SettingsDialog::recordingPage()
