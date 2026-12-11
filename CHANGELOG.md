@@ -9,6 +9,18 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Pause media while dictating** (off by default): pauses the MPRIS players that are playing when
   dictation starts and resumes them when the recording stops. A player the user resumes and pauses
   again during the dictation is left alone.
+- **Indicator size**: the floating recording indicator can be set from 1× to 3× in Settings →
+  General, for large or high-DPI screens.
+
+### Changed
+- The floating indicator now has a subtle top-light/bottom-dark edge and a deeper shadow, so it no
+  longer blends into the desktop without a bright outline.
+- The waveform uses a brighter tone derived from the system accent, with a minimum opacity, so it
+  stays visible on dark themes and at the left edge.
+- The indicator caches its static background and eases the incoming waveform bar in, so the
+  animation stays smooth while recording.
+- On Wayland the indicator animation is now driven by the compositor's frame callbacks, so it
+  follows 60, 120, 144 Hz and other refresh rates instead of a fixed timer.
 
 ### Fixed
 - The settings window no longer stretches its labels and fields apart when it is tall (for example

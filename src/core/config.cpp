@@ -68,6 +68,9 @@ QPointF overlayPosition() { return get("overlay/position", QPointF(0.5, 0.9)).to
 void setOverlayPosition(const QPointF &pos) { set("overlay/position", pos); }
 void resetOverlayPosition() { store().remove(QStringLiteral("overlay/position")); }
 
+qreal overlayScale() { return std::clamp(get("overlay/scale", 1.0).toDouble(), 1.0, 3.0); }
+void setOverlayScale(qreal scale) { set("overlay/scale", std::clamp(scale, 1.0, 3.0)); }
+
 QString modelSource() { return get("modelSource", QStringLiteral("huggingface")).toString(); }
 void setModelSource(const QString &source) { set("modelSource", source); }
 QString customSourceUrl() { return get("customSourceUrl").toString().trimmed(); }

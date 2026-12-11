@@ -14,6 +14,7 @@
 #include <QDesktopServices>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QDoubleSpinBox>
 #include <QFontDatabase>
 #include <QFormLayout>
 #include <QGuiApplication>
@@ -382,6 +383,13 @@ QWidget *SettingsDialog::generalPage()
     form->addRow(tr("Removal:"), uninstall);
     auto *resetPos = new QPushButton(tr("Reset position"));
     form->addRow(tr("Indicator:"), resetPos);
+    m_overlayScale = new QDoubleSpinBox;
+    m_overlayScale->setRange(1.0, 3.0);
+    m_overlayScale->setSingleStep(0.25);
+    m_overlayScale->setDecimals(2);
+    m_overlayScale->setSuffix(QStringLiteral("×"));
+    m_overlayScale->setToolTip(tr("1× is the current size; 3× is three times bigger."));
+    form->addRow(tr("Indicator size:"), m_overlayScale);
     form->addRow(QString(), hint(tr("Drag the indicator with the mouse. Click to stop recording, right-click to cancel.")));
 
     connect(uninstall, &QPushButton::clicked, this, &SettingsDialog::uninstallRequested);
@@ -420,6 +428,7 @@ void SettingsDialog::load()
     m_uiLanguage->setCurrentIndex(std::max(0, m_uiLanguage->findData(Config::uiLanguage())));
     m_autostart->setChecked(Config::autostart());
     m_unload->setValue(Config::unloadMinutes());
+    m_overlayScale->setValue(Config::overlayScale());
 }
 
 void SettingsDialog::fillModels()
@@ -580,6 +589,7 @@ void SettingsDialog::accept()
         QMessageBox::information(this, tr("Interface language"), tr("Restart Sotto to apply the language."));
     }
     Config::setUnloadMinutes(m_unload->value());
+    Config::setOverlayScale(m_overlayScale->value());
     Config::setModelSource(m_source->currentData().toString());
     QDialog::accept();
 }

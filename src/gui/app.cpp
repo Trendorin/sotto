@@ -352,7 +352,10 @@ void App::showSettings()
         m_settings = new SettingsDialog(m_downloader, m_shortcut, m_output);
         connect(m_settings, &SettingsDialog::uninstallRequested, this, &App::uninstall);
         connect(m_settings, &SettingsDialog::resetOverlayRequested, m_overlay, &Overlay::resetPosition);
-        connect(m_settings, &QDialog::accepted, this, &App::scheduleUnload);
+        connect(m_settings, &QDialog::accepted, this, [this] {
+            m_overlay->setScale(Config::overlayScale());
+            scheduleUnload();
+        });
     }
     m_settings->show();
     m_settings->raise();

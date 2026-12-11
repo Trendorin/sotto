@@ -56,6 +56,11 @@ While recording, a small indicator floats above the windows without taking focus
 surface on Wayland, also on tiling compositors). Drag it to move it, click it to stop,
 right-click to cancel.
 
+**Indicator size** in **Settings → General** makes it 1×–3× larger, for large or high-DPI screens.
+A subtle top-light/bottom-dark edge and a deeper shadow keep it readable on any background. The
+waveform uses a brighter shade of the system accent, with a minimum opacity, so it stays visible,
+and its animation follows the display's refresh rate while recording.
+
 ## Vocabulary
 
 Names and terms you say often go into **Vocabulary** in the settings, separated by commas.

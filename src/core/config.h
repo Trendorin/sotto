@@ -49,6 +49,9 @@ QPointF overlayPosition();     // centre of the indicator, as a fraction of the 
 void setOverlayPosition(const QPointF &pos);
 void resetOverlayPosition();
 
+qreal overlayScale();          // 1.0 = the current size, up to 3.0
+void setOverlayScale(qreal scale);
+
 QString modelSource();         // "huggingface" | "hf-mirror" | "custom"
 void setModelSource(const QString &source);
 QString customSourceUrl();     // base URL of a server with the Hugging Face layout, used when the source is "custom"

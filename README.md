@@ -92,7 +92,10 @@ git clone https://github.com/Trendorin/sotto && cd sotto
 
 On KDE, GNOME and COSMIC the first paste asks for "remote control" permission: that is the portal
 Sotto uses to press Ctrl+V. Tick **Remember**; without it the text stays in the clipboard. Drag the
-indicator to move it, click it to stop, right-click to cancel.
+indicator to move it, click it to stop, right-click to cancel; its soft edge and deeper shadow keep
+it visible on any background, and its size (1× to 3×) is in **Settings → General**. The waveform
+follows the system accent in a brighter shade, so it stays readable, and its animation follows the
+display's refresh rate.
 
 ```sh
 sotto --toggle    # start or stop; bind it to any key in your desktop or compositor

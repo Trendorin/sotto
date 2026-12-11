@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QElapsedTimer>
+#include <QPixmap>
 #include <QTimer>
 #include <QVariantAnimation>
 #include <QWidget>
@@ -32,6 +33,7 @@ public:
 
     void pushLevel(float level);
     void resetPosition();
+    void setScale(qreal scale);
 
 Q_SIGNALS:
     void clicked();
@@ -39,6 +41,7 @@ Q_SIGNALS:
 
 protected:
     void paintEvent(QPaintEvent *event) override;
+    void changeEvent(QEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
@@ -49,20 +52,28 @@ private:
     static constexpr int BarPeriodMs = 45;
 
     void appear();
+    void advance();
     void tick();
+    void requestNextFrame();
     QScreen *targetScreen() const;
     QPoint topLeftFor(QPointF fraction) const;
     void place(QPoint topLeft);
+    QSizeF pillLogicalSize() const;
     QSize pillWindowSize() const;
     void beginGrab();
     void endGrab();
+    void rebuildBackground();
     void paintWave(QPainter &p, const QRectF &area);
 
     Mode m_mode = Mode::Recording;
     LayerShellQt::Window *m_layer = nullptr;
     bool m_canPosition = true;
     bool m_takesFocus = false;
+    bool m_vsync = false;
+    bool m_framesActive = false;
+    qreal m_scale = 1.0;
 
+    QPixmap m_background; // shadow, fill and edge, rebuilt only when the palette or scale changes
     QTimer m_frame;
     QTimer m_messageTimer;
     QElapsedTimer m_clock;     // drives animations
@@ -73,6 +84,7 @@ private:
     std::array<float, BarCount> m_bars{}; // newest first
     float m_pending = 0.f;                // loudest level since the last bar
     qint64 m_lastBar = 0;
+    qint64 m_lastAdvance = 0;
 
     QString m_message;
     bool m_error = false;
