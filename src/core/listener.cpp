@@ -41,6 +41,18 @@ void Listener::feed(const QList<float> &samples)
     });
 }
 
+void Listener::pause()
+{
+    const quint64 session = m_session.load();
+    QMetaObject::invokeMethod(m_worker, [this, session] {
+        if (!current(session))
+            return;
+        for (const QList<float> &pcm : m_segmenter->finish())
+            Q_EMIT phrase(session, pcm);
+        m_segmenter->reset();
+    });
+}
+
 void Listener::finish()
 {
     const quint64 session = m_session.load();

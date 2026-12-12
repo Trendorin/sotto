@@ -14,7 +14,6 @@
 #include <QDesktopServices>
 #include <QDialogButtonBox>
 #include <QDir>
-#include <QDoubleSpinBox>
 #include <QFontDatabase>
 #include <QFormLayout>
 #include <QGuiApplication>
@@ -28,11 +27,22 @@
 #include <QPushButton>
 #include <QRadioButton>
 #include <QSizePolicy>
+#include <QSlider>
 #include <QSpinBox>
 #include <QTabWidget>
 #include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
+
+static QString scaleLabel(qreal scale)
+{
+    QString text = QString::number(scale, 'f', 2);
+    while (text.endsWith(QLatin1Char('0')))
+        text.chop(1);
+    if (text.endsWith(QLatin1Char('.')))
+        text.chop(1);
+    return text + QStringLiteral("×");
+}
 
 static QLabel *hint(const QString &text)
 {
@@ -301,6 +311,15 @@ QWidget *SettingsDialog::recordingPage()
     form->addRow(QString(), hint(tr("Tap: records until the next tap. Hold: records while the key is held. "
                                     "Any key can also run the command “sotto --toggle”.")));
 
+    m_releaseAction = new QComboBox;
+    m_releaseAction->addItem(tr("Paste text and close sound indicator window"), false);
+    m_releaseAction->addItem(tr("Keep the sound indicator window open"), true);
+    m_releaseAction->setToolTip(tr("What happens when you let go of the hold key. A short tap still starts and stops."));
+    form->addRow(tr("When I release the key:"), m_releaseAction);
+    form->addRow(QString(), hint(tr("Keep open leaves Play and Done on the indicator; Cancel stays until "
+                                    "the first text is inserted. Finishing closes it, and the next hold "
+                                    "starts a new dictation.")));
+
     m_live = new QCheckBox(tr("Type each phrase as soon as I pause"));
     m_live->setToolTip(tr("Phrases are recognised while you go on talking. Off: everything is pasted when the recording stops."));
     form->addRow(tr("Typing:"), m_live);
@@ -314,7 +333,7 @@ QWidget *SettingsDialog::recordingPage()
     m_pauseMedia->setToolTip(tr("Media players are paused when dictation starts and resumed "
                                 "when the recording stops."));
     form->addRow(tr("Playback:"), m_pauseMedia);
-    form->addRow(QString(), hint(tr("Uses MPRIS.")));
+    form->addRow(QString(), hint(tr("Works only with MPRIS-compatible players.")));
 
     m_paste = new QRadioButton(tr("Paste into the active window"));
     m_copyOnly = new QRadioButton(tr("Only copy to the clipboard"));
@@ -383,14 +402,50 @@ QWidget *SettingsDialog::generalPage()
     form->addRow(tr("Removal:"), uninstall);
     auto *resetPos = new QPushButton(tr("Reset position"));
     form->addRow(tr("Indicator:"), resetPos);
-    m_overlayScale = new QDoubleSpinBox;
-    m_overlayScale->setRange(1.0, 3.0);
-    m_overlayScale->setSingleStep(0.25);
-    m_overlayScale->setDecimals(2);
-    m_overlayScale->setSuffix(QStringLiteral("×"));
+    m_overlayScale = new QSlider(Qt::Horizontal);
+    m_overlayScale->setRange(100, 300);
+    m_overlayScale->setSingleStep(1); // 0.01×
+    m_overlayScale->setPageStep(10);  // 0.10×
     m_overlayScale->setToolTip(tr("1× is the current size; 3× is three times bigger."));
-    form->addRow(tr("Indicator size:"), m_overlayScale);
-    form->addRow(QString(), hint(tr("Drag the indicator with the mouse. Click to stop recording, right-click to cancel.")));
+
+    m_overlayScaleValue = new QLabel;
+    m_overlayScaleValue->setMinimumWidth(56);
+    m_overlayScaleValue->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+
+    const auto tick = [](const QString &text) {
+        auto *label = new QLabel(text);
+        label->setEnabled(false); // secondary text, like the hints
+        return label;
+    };
+    auto *scaleLabels = new QHBoxLayout;
+    scaleLabels->setContentsMargins(0, 0, 0, 0);
+    scaleLabels->addWidget(tick(QStringLiteral("1×")));
+    scaleLabels->addStretch();
+    scaleLabels->addWidget(tick(QStringLiteral("2×")));
+    scaleLabels->addStretch();
+    scaleLabels->addWidget(tick(QStringLiteral("3×")));
+
+    auto *scaleColumn = new QVBoxLayout;
+    scaleColumn->setContentsMargins(0, 0, 0, 0);
+    scaleColumn->setSpacing(0);
+    scaleColumn->addWidget(m_overlayScale);
+    scaleColumn->addLayout(scaleLabels);
+
+    auto *scaleRow = new QHBoxLayout;
+    scaleRow->setContentsMargins(0, 0, 0, 0);
+    scaleRow->setSpacing(12);
+    scaleRow->addLayout(scaleColumn, 1);
+    scaleRow->addWidget(m_overlayScaleValue, 0, Qt::AlignTop);
+    form->addRow(tr("Indicator size:"), scaleRow);
+
+    connect(m_overlayScale, &QSlider::valueChanged, this, [this](int value) {
+        m_overlayScaleValue->setText(scaleLabel(value / 100.0));
+    });
+    m_overlayScale->setValue(100);
+    m_overlayScaleValue->setText(scaleLabel(1.0));
+    form->addRow(QString(), hint(tr("Drag to move. Click to stop; × or right-click cancels. "
+                                    "When the indicator stays open, × and right-click cancel only before "
+                                    "the first paste; then Play and Done remain.")));
 
     connect(uninstall, &QPushButton::clicked, this, &SettingsDialog::uninstallRequested);
     connect(resetPos, &QPushButton::clicked, this, [this] {
@@ -415,6 +470,7 @@ void SettingsDialog::load()
     m_prompt->setText(Config::prompt());
     m_microphone->setCurrentIndex(std::max(0, m_microphone->findData(Config::inputDevice())));
     updateShortcutLabel();
+    m_releaseAction->setCurrentIndex(std::max(0, m_releaseAction->findData(Config::keepIndicatorOpen())));
     m_live->setChecked(Config::liveTyping());
     m_pause->setValue(Config::pauseMs());
     m_pauseMedia->setChecked(Config::pauseMedia());
@@ -428,7 +484,9 @@ void SettingsDialog::load()
     m_uiLanguage->setCurrentIndex(std::max(0, m_uiLanguage->findData(Config::uiLanguage())));
     m_autostart->setChecked(Config::autostart());
     m_unload->setValue(Config::unloadMinutes());
-    m_overlayScale->setValue(Config::overlayScale());
+    const int scale = qRound(Config::overlayScale() * 100.0);
+    m_overlayScale->setValue(scale);
+    m_overlayScaleValue->setText(scaleLabel(scale / 100.0));
 }
 
 void SettingsDialog::fillModels()
@@ -576,6 +634,7 @@ void SettingsDialog::accept()
     }
     Config::setPrompt(m_prompt->text().trimmed());
     Config::setInputDevice(m_microphone->currentData().toByteArray());
+    Config::setKeepIndicatorOpen(m_releaseAction->currentData().toBool());
     Config::setLiveTyping(m_live->isChecked());
     Config::setPauseMs(m_pause->value());
     Config::setPauseMedia(m_pauseMedia->isChecked());
@@ -589,7 +648,7 @@ void SettingsDialog::accept()
         QMessageBox::information(this, tr("Interface language"), tr("Restart Sotto to apply the language."));
     }
     Config::setUnloadMinutes(m_unload->value());
-    Config::setOverlayScale(m_overlayScale->value());
+    Config::setOverlayScale(m_overlayScale->value() / 100.0);
     Config::setModelSource(m_source->currentData().toString());
     QDialog::accept();
 }

@@ -7,7 +7,7 @@ class ModelDownloader;
 class TextOutput;
 class QCheckBox;
 class QComboBox;
-class QDoubleSpinBox;
+class QSlider;
 class QFormLayout;
 class QLabel;
 class QLineEdit;
@@ -70,6 +70,7 @@ private:
     QWidget *m_binding;
     QLabel *m_bindingWhere;
     QPlainTextEdit *m_bindingSnippet;
+    QComboBox *m_releaseAction;
     QCheckBox *m_live;
     QSpinBox *m_pause;
     QCheckBox *m_pauseMedia;
@@ -86,5 +87,6 @@ private:
     QComboBox *m_uiLanguage;
     QCheckBox *m_autostart;
     QSpinBox *m_unload;
-    QDoubleSpinBox *m_overlayScale;
+    QSlider *m_overlayScale;
+    QLabel *m_overlayScaleValue;
 };

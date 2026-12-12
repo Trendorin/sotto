@@ -70,6 +70,15 @@ QList<float> Endpointer::flush()
     return finish(int(m_probs.size()) - std::max(0, m_silentFrames - frames(m_p.padMs)));
 }
 
+void Endpointer::reset()
+{
+    m_active = false;
+    m_phrase.clear();
+    m_probs.clear();
+    m_preroll.clear();
+    m_speechFrames = m_silentFrames = 0;
+}
+
 QList<float> Endpointer::finish(int keepFrames)
 {
     keepFrames = std::clamp(keepFrames, 0, int(m_probs.size()));

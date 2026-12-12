@@ -62,6 +62,8 @@ App::App(QObject *parent)
             m_overlay->dismiss();
     });
     connect(m_overlay, &Overlay::cancelRequested, this, &App::cancel);
+    connect(m_overlay, &Overlay::pauseToggled, this, &App::togglePause);
+    connect(m_overlay, &Overlay::doneRequested, this, &App::stopRecording);
 
     connect(m_downloader, &ModelDownloader::finished, this, [this](const QString &id, bool ok, const QString &) {
         if (!ok || id == Models::VadId)
@@ -77,6 +79,8 @@ App::App(QObject *parent)
 
     auto *menu = new QMenu;
     m_toggleAction = menu->addAction(tr("Start dictation"), this, &App::toggle);
+    m_pauseAction = menu->addAction(themedIcon("media-playback-pause-symbolic", "media-playback-pause"),
+                                    tr("Pause"), this, &App::togglePause);
     m_cancelAction = menu->addAction(QIcon::fromTheme(QStringLiteral("dialog-cancel")), tr("Cancel"), this, &App::cancel);
     menu->addSeparator();
     menu->addAction(QIcon::fromTheme(QStringLiteral("configure")), tr("Settings…"), this, &App::showSettings);
@@ -144,7 +148,7 @@ void App::command(const QString &cmd)
         toggle();
     else if (cmd == QLatin1String("start") && m_state == State::Idle)
         startRecording();
-    else if (cmd == QLatin1String("stop") && m_state == State::Recording)
+    else if (cmd == QLatin1String("stop") && (m_state == State::Recording || m_state == State::Paused))
         stopRecording();
     else if (cmd == QLatin1String("cancel"))
         cancel();
@@ -160,8 +164,16 @@ void App::toggle()
 {
     if (m_state == State::Idle)
         startRecording();
-    else if (m_state == State::Recording)
+    else if (m_state == State::Recording || m_state == State::Paused)
         stopRecording();
+}
+
+void App::togglePause()
+{
+    if (m_state == State::Recording)
+        pauseDictation();
+    else if (m_state == State::Paused)
+        resumeDictation();
 }
 
 void App::onShortcutPressed()
@@ -171,7 +183,13 @@ void App::onShortcutPressed()
         return; // key auto-repeat
     m_keyDown = true;
     m_pressClock.start();
-    toggle();
+    m_overlay->setHoldActive(true);
+    if (m_state == State::Idle)
+        startRecording();
+    else if (m_state == State::Paused)
+        resumeDictation();
+    else if (m_state == State::Recording)
+        stopRecording(); // a fresh tap on an already running toggle session
 }
 
 void App::onShortcutReleased()
@@ -179,10 +197,16 @@ void App::onShortcutReleased()
     qCInfo(lcSotto) << "shortcut released after" << (m_pressClock.isValid() ? m_pressClock.elapsed() : -1) << "ms";
     m_seenRelease = true;
     m_keyDown = false;
-    // A long press means push-to-talk: releasing ends the recording.
-    // A short tap leaves it running until the next tap.
-    if (m_state == State::Recording && m_pressClock.isValid() && m_pressClock.elapsed() > HoldThresholdMs)
-        stopRecording();
+    m_overlay->setHoldActive(false);
+    flushLiveQueue();
+    // A long press means push-to-talk. In the default mode releasing finishes and pastes;
+    // keep-open mode pauses the same dictation after inserting what was said.
+    if (m_state == State::Recording && m_pressClock.isValid() && m_pressClock.elapsed() > HoldThresholdMs) {
+        if (Config::keepIndicatorOpen())
+            pauseDictation();
+        else
+            stopRecording();
+    }
 }
 
 void App::startRecording()
@@ -211,15 +235,47 @@ void App::startRecording()
     m_pending = 0;
     m_phrases = 0;
     m_typed.clear();
+    m_pasted.clear();
+    m_liveQueue.clear();
+    m_overlay->setHasPasted(false);
     m_overlay->showRecording();
+    setState(State::Recording);
+}
+
+void App::pauseDictation()
+{
+    if (m_state != State::Recording)
+        return;
+    m_recorder->stop();
+    m_listener->pause();
+    flushLiveQueue();
+    m_media->resumePaused();
+    m_overlay->setPaused(true);
+    setState(State::Paused);
+}
+
+void App::resumeDictation()
+{
+    if (m_state != State::Paused)
+        return;
+    flushLiveQueue();
+    m_resuming = true;
+    const bool ok = m_recorder->start(Config::inputDevice());
+    m_resuming = false;
+    if (!ok)
+        return; // onError kept the session paused and told the user
+    if (Config::pauseMedia())
+        m_media->pausePlaying();
+    m_overlay->setPaused(false);
     setState(State::Recording);
 }
 
 void App::stopRecording()
 {
-    if (m_state != State::Recording)
+    if (m_state != State::Recording && m_state != State::Paused)
         return;
     m_recorder->stop();
+    flushLiveQueue();
     m_media->resumePaused();
     m_pressClock.invalidate();
     m_listener->finish();
@@ -235,6 +291,8 @@ void App::cancel()
         m_listener->cancel();
         m_transcriber->cancel(m_session);
     }
+    m_liveQueue.clear();
+    m_overlay->setHasPasted(false);
     m_overlay->dismiss();
     setState(State::Idle);
     scheduleUnload();
@@ -268,8 +326,9 @@ void App::onTranscribed(quint64 session, const QString &text)
     --m_pending;
     if (!text.isEmpty()) {
         const QString phrase = Text::continuing(m_typed, text);
+        const QString chunk = m_typed.isEmpty() ? phrase : Text::separatorBefore(phrase) + phrase;
         if (m_live)
-            m_output->deliver(m_typed.isEmpty() ? phrase : Text::separatorBefore(phrase) + phrase);
+            queueOrDeliverLive(chunk);
         Text::append(m_typed, text);
         ++m_phrases;
     }
@@ -295,16 +354,29 @@ void App::finishIfDone()
     const QString text = m_typed;
     qCInfo(lcSotto) << "dictation done:" << m_phrases << "phrases," << text.size() << "chars, live:" << m_live
                     << "paste:" << Config::autoPaste();
-    if (text.isEmpty())
+    if (text.isEmpty()) {
         m_overlay->showMessage(m_heardSpeech ? tr("Nothing recognized") : tr("No speech heard — check the microphone"), !m_heardSpeech);
-    else if (m_live)
+        return;
+    }
+    if (m_live) {
+        flushLiveQueue();
+        const bool safe = !m_keyDown && QGuiApplication::queryKeyboardModifiers() == Qt::NoModifier;
+        if (safe && m_typed.startsWith(m_pasted) && m_pasted.size() < m_typed.size()) {
+            const QString rest = m_typed.mid(m_pasted.size());
+            m_output->deliver(rest);
+            m_pasted = m_typed;
+            m_overlay->setHasPasted(true);
+        }
         m_overlay->dismiss();
-    else
-        deliver(text);
+        return;
+    }
+    deliver(text);
 }
 
 void App::deliver(const QString &text)
 {
+    if (!text.isEmpty())
+        m_overlay->setHasPasted(true);
     if (!Config::autoPaste()) {
         m_overlay->showMessage(tr("Copied: %1").arg(text));
         m_output->deliver(text);
@@ -318,15 +390,49 @@ void App::deliver(const QString &text)
     }
 }
 
+void App::queueOrDeliverLive(const QString &chunk)
+{
+    if (m_keyDown || QGuiApplication::queryKeyboardModifiers() != Qt::NoModifier) {
+        m_liveQueue.append(chunk);
+        return;
+    }
+    m_output->deliver(chunk);
+    m_pasted += chunk;
+    m_overlay->setHasPasted(true);
+}
+
+void App::flushLiveQueue()
+{
+    if (m_keyDown || QGuiApplication::queryKeyboardModifiers() != Qt::NoModifier)
+        return;
+    const QStringList chunks = m_liveQueue;
+    m_liveQueue.clear();
+    for (const QString &chunk : chunks) {
+        m_output->deliver(chunk);
+        m_pasted += chunk;
+    }
+    if (!chunks.isEmpty())
+        m_overlay->setHasPasted(true);
+}
+
 void App::onError(const QString &message)
 {
     qCWarning(lcSotto) << "error:" << message;
+    if (m_resuming && m_state == State::Paused) {
+        // Keep the session alive so the user can retry or close it.
+        m_resuming = false;
+        notify(tr("Could not resume dictation"), message, true);
+        return;
+    }
     if (m_state != State::Idle) {
         m_recorder->stop();
         m_media->resumePaused();
         m_listener->cancel();
         m_transcriber->cancel(m_session);
     }
+    m_liveQueue.clear();
+    m_overlay->setHasPasted(false);
+    m_overlay->setPaused(false);
     setState(State::Idle);
     scheduleUnload();
     m_overlay->showMessage(message, true);
@@ -354,6 +460,11 @@ void App::showSettings()
         connect(m_settings, &SettingsDialog::resetOverlayRequested, m_overlay, &Overlay::resetPosition);
         connect(m_settings, &QDialog::accepted, this, [this] {
             m_overlay->setScale(Config::overlayScale());
+            m_overlay->setKeepIndicatorOpen(Config::keepIndicatorOpen());
+            if (!Config::keepIndicatorOpen() && m_state == State::Paused)
+                stopRecording();
+            else
+                setState(m_state);
             scheduleUnload();
         });
     }
@@ -366,12 +477,21 @@ void App::setState(State state)
 {
     m_state = state;
     const bool recording = state == State::Recording;
+    const bool paused = state == State::Paused;
+    const bool active = recording || paused;
     m_tray->setIcon(recording ? themedIcon("media-record-symbolic", "media-record")
-                              : themedIcon("audio-input-microphone-symbolic", "audio-input-microphone"));
+                              : paused ? themedIcon("media-playback-pause-symbolic", "media-playback-pause")
+                                       : themedIcon("audio-input-microphone-symbolic", "audio-input-microphone"));
     m_tray->setToolTip(recording ? tr("Sotto — recording")
+                       : paused ? tr("Sotto — paused")
                        : state == State::Finishing ? tr("Sotto — transcribing…")
                                                    : tr("Sotto — voice typing"));
-    m_toggleAction->setText(recording ? tr("Stop and paste") : tr("Start dictation"));
+    m_toggleAction->setText(active ? tr("Stop and paste") : tr("Start dictation"));
     m_toggleAction->setEnabled(state != State::Finishing);
+    m_pauseAction->setText(paused ? tr("Resume") : tr("Pause"));
+    m_pauseAction->setIcon(paused ? themedIcon("media-playback-start-symbolic", "media-playback-start")
+                                  : themedIcon("media-playback-pause-symbolic", "media-playback-pause"));
+    m_pauseAction->setVisible(Config::keepIndicatorOpen());
+    m_pauseAction->setEnabled(active);
     m_cancelAction->setEnabled(state != State::Idle);
 }

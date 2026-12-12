@@ -55,6 +55,15 @@ QList<QList<float>> Segmenter::feed(const QList<float> &samples)
     return phrases;
 }
 
+void Segmenter::reset()
+{
+    m_pending.clear();
+    m_endpointer.reset();
+    m_energy = EnergyDetector();
+    if (m_vad)
+        whisper_vad_reset_state(m_vad);
+}
+
 QList<QList<float>> Segmenter::finish()
 {
     QList<QList<float>> phrases;

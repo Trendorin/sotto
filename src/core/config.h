@@ -33,6 +33,9 @@ void setLiveTyping(bool on);
 int pauseMs();                 // a pause this long ends a phrase
 void setPauseMs(int ms);
 
+bool keepIndicatorOpen();      // releasing the hold key pauses instead of finishing
+void setKeepIndicatorOpen(bool on);
+
 bool pauseMedia();             // pause MPRIS players while dictating
 void setPauseMedia(bool on);
 

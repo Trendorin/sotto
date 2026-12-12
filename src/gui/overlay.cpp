@@ -20,7 +20,10 @@
 
 static constexpr int ShadowMargin = 16;
 static constexpr int ShadowLayers = 14;
-static constexpr QSize PillSize(232, 44);
+static constexpr int PillHeight = 44;
+static constexpr int KeepOpenWidth = 340;
+static constexpr int KeepOpenNarrowWidth = 306;
+static constexpr int CompactWidth = 280;
 
 static qreal channelLuminance(int channel) {
   const qreal value = channel / 255.0;
@@ -46,12 +49,29 @@ static QColor mixColor(const QColor &a, const QColor &b, qreal t) {
                           a.blueF() * (1.0 - t) + b.blueF() * t);
 }
 
+// The control glyphs need text-level contrast, while the pure system accent is often too dark on
+// a dark pill. Keep its hue, but move it towards the foreground until it is readable.
+static QColor controlColor(const QPalette &pal) {
+  const QColor background = pal.color(QPalette::Window);
+  const QColor accent = pal.color(QPalette::Highlight);
+  const QColor text = pal.color(QPalette::WindowText);
+  QColor color = accent;
+  for (int i = 0; i <= 20; ++i) {
+    color = mixColor(accent, text, i / 20.0);
+    if (contrastRatio(color, background) >= 4.5)
+      break;
+  }
+  return color;
+}
+
 Overlay::Overlay(QWidget *parent)
     : QWidget(parent, Qt::FramelessWindowHint | Qt::Tool |
                           Qt::WindowStaysOnTopHint |
                           Qt::WindowDoesNotAcceptFocus) {
   setAttribute(Qt::WA_TranslucentBackground);
   setAttribute(Qt::WA_ShowWithoutActivating);
+  setMouseTracking(true);
+  m_keepOpen = Config::keepIndicatorOpen();
   m_scale = Config::overlayScale();
   setFixedSize(pillWindowSize());
   setWindowTitle(QStringLiteral("Sotto"));
@@ -109,7 +129,11 @@ Overlay::Overlay(QWidget *parent)
 }
 
 void Overlay::showRecording() {
+  setHasPasted(false);
   m_mode = Mode::Recording;
+  m_paused = false;
+  m_pausedAt = 0;
+  m_pausedTotal = 0;
   m_bars.fill(0.f);
   m_pending = 0.f;
   m_lastBar = m_clock.elapsed();
@@ -121,6 +145,9 @@ void Overlay::showRecording() {
 
 void Overlay::showBusy() {
   m_mode = Mode::Busy;
+  m_paused = false;
+  m_pausedAt = 0;
+  m_pausedTotal = 0;
   m_lastAdvance = m_clock.elapsed();
   m_messageTimer.stop();
   appear();
@@ -128,6 +155,9 @@ void Overlay::showBusy() {
 
 void Overlay::showMessage(const QString &text, bool error) {
   m_mode = Mode::Message;
+  m_paused = false;
+  m_pausedAt = 0;
+  m_pausedTotal = 0;
   m_message = text;
   m_error = error;
   appear();
@@ -216,6 +246,111 @@ void Overlay::setScale(qreal scale) {
   }
 }
 
+void Overlay::setKeepIndicatorOpen(bool open) {
+  if (m_keepOpen == open)
+    return;
+
+  const bool visible = isVisible();
+  if (m_grabbing)
+    endGrab();
+
+  QPointF center = Config::overlayPosition();
+  if (visible && targetScreen()) {
+    const QSize screen = targetScreen()->geometry().size();
+    if (screen.width() > 0 && screen.height() > 0) {
+      const QSize old = size();
+      center = QPointF((m_topLeft.x() + old.width() / 2.0) / screen.width(),
+                       (m_topLeft.y() + old.height() / 2.0) / screen.height());
+    }
+  }
+
+  m_keepOpen = open;
+  if (m_hoveredButton != Button::None && !buttonVisible(m_hoveredButton)) {
+    m_hoveredButton = Button::None;
+    unsetCursor();
+  }
+  m_background = QPixmap();
+  setFixedSize(pillWindowSize());
+  if (visible) {
+    place(topLeftFor(center));
+    update();
+  }
+}
+
+void Overlay::setHasPasted(bool pasted) {
+  if (m_hasPasted == pasted)
+    return;
+
+  const bool visible = isVisible();
+  if (m_grabbing)
+    endGrab();
+
+  QPointF center = Config::overlayPosition();
+  if (visible && targetScreen()) {
+    const QSize screen = targetScreen()->geometry().size();
+    if (screen.width() > 0 && screen.height() > 0) {
+      const QSize old = size();
+      center = QPointF((m_topLeft.x() + old.width() / 2.0) / screen.width(),
+                       (m_topLeft.y() + old.height() / 2.0) / screen.height());
+    }
+  }
+
+  const QSize oldPill = pillSize();
+  m_hasPasted = pasted;
+  if (pillSize() != oldPill) {
+    m_hoveredButton = Button::None;
+    unsetCursor();
+    m_background = QPixmap();
+    setFixedSize(pillWindowSize());
+    if (visible)
+      place(topLeftFor(center));
+  } else if (m_hoveredButton != Button::None &&
+             !buttonVisible(m_hoveredButton)) {
+    m_hoveredButton = Button::None;
+    unsetCursor();
+  }
+  update();
+}
+
+void Overlay::setHoldActive(bool active) {
+  if (m_holdActive == active)
+    return;
+  m_holdActive = active;
+  if (m_hoveredButton != Button::None && !buttonVisible(m_hoveredButton)) {
+    m_hoveredButton = Button::None;
+    unsetCursor();
+  }
+  update();
+}
+
+void Overlay::setPaused(bool paused) {
+  if (m_paused == paused)
+    return;
+  if (paused) {
+    m_pausedAt = m_recording.elapsed();
+    m_paused = true;
+    m_pending = 0.f;
+    m_framesActive = false;
+    m_frame.stop();
+  } else {
+    m_pausedTotal += m_recording.elapsed() - m_pausedAt;
+    m_pausedAt = 0;
+    m_paused = false;
+    m_lastBar = m_clock.elapsed();
+    m_lastAdvance = m_lastBar;
+    m_pending = 0.f;
+    m_framesActive = true;
+    if (!m_vsync)
+      m_frame.start();
+  }
+  update();
+}
+
+qint64 Overlay::activeMs() const {
+  const qint64 now = m_paused ? m_pausedAt : m_recording.elapsed();
+  return std::max<qint64>(0, now - m_pausedTotal);
+}
+
 void Overlay::changeEvent(QEvent *event) {
   if (event->type() == QEvent::PaletteChange ||
       event->type() == QEvent::ApplicationPaletteChange)
@@ -257,15 +392,75 @@ QScreen *Overlay::targetScreen() const {
   return QGuiApplication::primaryScreen();
 }
 
+QSize Overlay::pillSize() const {
+  if (!m_keepOpen)
+    return QSize(CompactWidth, PillHeight);
+  return QSize(m_hasPasted ? KeepOpenNarrowWidth : KeepOpenWidth, PillHeight);
+}
+
 QSizeF Overlay::pillLogicalSize() const {
-  return QSizeF(PillSize.width() + 2 * ShadowMargin,
-                PillSize.height() + 2 * ShadowMargin);
+  return QSizeF(pillSize().width() + 2 * ShadowMargin,
+                pillSize().height() + 2 * ShadowMargin);
 }
 
 QSize Overlay::pillWindowSize() const {
   const QSizeF logical = pillLogicalSize();
   return QSize(int(std::ceil(logical.width() * m_scale)),
                int(std::ceil(logical.height() * m_scale)));
+}
+
+QPointF Overlay::logicalPoint(const QPointF &pos) const {
+  QPointF point = pos;
+  if (m_grabbing)
+    point -= QPointF(m_topLeft);
+  return point / m_scale;
+}
+
+bool Overlay::cancelVisible() const {
+  return m_mode == Mode::Message || !(m_keepOpen && m_hasPasted);
+}
+
+bool Overlay::buttonVisible(Button button) const {
+  switch (button) {
+  case Button::Close:
+    return cancelVisible();
+  case Button::Done:
+    return m_keepOpen && m_mode == Mode::Recording;
+  case Button::Pause:
+    return m_keepOpen && m_mode == Mode::Recording && !m_holdActive;
+  case Button::None:
+    return false;
+  }
+  return false;
+}
+
+QPointF Overlay::buttonCenter(Button button) const {
+  const QRectF pill(QPointF(ShadowMargin, ShadowMargin), QSizeF(pillSize()));
+  constexpr Button order[] = {Button::Close, Button::Done, Button::Pause};
+  qreal x = pill.right() - 22;
+  for (Button candidate : order) {
+    if (!buttonVisible(candidate))
+      continue;
+    if (candidate == button)
+      return QPointF(x, pill.center().y());
+    x -= 34;
+  }
+  return QPointF(-1000, -1000);
+}
+
+QRectF Overlay::buttonRect(Button button) const {
+  const QPointF center = buttonCenter(button);
+  return QRectF(center.x() - 12, center.y() - 12, 24, 24);
+}
+
+Overlay::Button Overlay::buttonAt(const QPointF &logical) const {
+  if (buttonVisible(Button::Close) && buttonRect(Button::Close).contains(logical))
+    return Button::Close;
+  if (buttonVisible(Button::Done) && buttonRect(Button::Done).contains(logical))
+    return Button::Done;
+  if (buttonVisible(Button::Pause) && buttonRect(Button::Pause).contains(logical))
+    return Button::Pause;
+  return Button::None;
 }
 
 QPoint Overlay::topLeftFor(QPointF fraction) const {
@@ -324,7 +519,7 @@ void Overlay::rebuildBackground() {
   p.setRenderHint(QPainter::Antialiasing);
 
   const QPalette pal = palette();
-  const QRectF pill(QPointF(ShadowMargin, ShadowMargin), QSizeF(PillSize));
+  const QRectF pill(QPointF(ShadowMargin, ShadowMargin), QSizeF(pillSize()));
   const qreal radius = pill.height() / 2;
 
   p.setPen(Qt::NoPen);
@@ -353,7 +548,7 @@ void Overlay::rebuildBackground() {
 }
 
 void Overlay::paintEvent(QPaintEvent *) {
-  if (m_vsync)
+  if (m_vsync && !m_paused)
     advance();
   QPainter p(this);
   p.setRenderHint(QPainter::Antialiasing);
@@ -375,8 +570,44 @@ void Overlay::paintEvent(QPaintEvent *) {
       own.adjusted(ShadowMargin, ShadowMargin, -ShadowMargin, -ShadowMargin);
   const QColor accent = pal.color(QPalette::Highlight);
   QColor text = pal.color(QPalette::WindowText);
+  const QColor control = controlColor(pal);
   const qreal t = m_clock.elapsed() / 1000.0;
   const QPointF badge(pill.left() + 22, pill.center().y());
+  const QPointF pauseCenter = buttonCenter(Button::Pause);
+  const QPointF doneCenter = buttonCenter(Button::Done);
+  const QPointF closeCenter = buttonCenter(Button::Close);
+
+  auto drawRing = [&](Button button, const QPointF &center, qreal base) {
+    QColor color = control;
+    color.setAlphaF(base + (m_hoveredButton == button ? 0.10 : 0.0));
+    p.setPen(Qt::NoPen);
+    p.setBrush(color);
+    p.drawEllipse(center, 12, 12);
+  };
+
+  auto drawDone = [&] {
+    drawRing(Button::Done, doneCenter, 0.10);
+    QPainterPath check;
+    check.moveTo(doneCenter.x() - 6, doneCenter.y());
+    check.lineTo(doneCenter.x() - 1.5, doneCenter.y() + 4.5);
+    check.lineTo(doneCenter.x() + 7, doneCenter.y() - 5.5);
+    p.setPen(QPen(control, 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.setBrush(Qt::NoBrush);
+    p.drawPath(check);
+  };
+
+  auto drawClose = [&] {
+    drawRing(Button::Close, closeCenter, 0.06);
+    QColor color = text;
+    color.setAlphaF(0.65);
+    QPen pen(color, 1.5, Qt::SolidLine, Qt::RoundCap);
+    p.setPen(pen);
+    p.setBrush(Qt::NoBrush);
+    p.drawLine(QPointF(closeCenter.x() - 5, closeCenter.y() - 5),
+               QPointF(closeCenter.x() + 5, closeCenter.y() + 5));
+    p.drawLine(QPointF(closeCenter.x() + 5, closeCenter.y() - 5),
+               QPointF(closeCenter.x() - 5, closeCenter.y() + 5));
+  };
 
   if (m_mode == Mode::Message) {
     const QIcon icon =
@@ -385,51 +616,103 @@ void Overlay::paintEvent(QPaintEvent *) {
     const QRect iconRect(int(pill.left() + 14), int(pill.center().y() - 8), 16,
                          16);
     icon.paint(&p, iconRect);
-    const QRectF textRect = pill.adjusted(40, 0, -16, 0);
+    const QRectF textRect = pill.adjusted(40, 0, -42, 0);
     p.setPen(text);
     p.setFont(font());
     p.drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft,
                fontMetrics().elidedText(m_message, Qt::ElideRight,
                                         int(textRect.width())));
+    drawClose();
     p.restore();
     return;
   }
 
-  if (m_mode == Mode::Recording) {
-    // Pulsing record dot.
-    QColor red(218, 68, 83);
-    red.setAlphaF(0.65 + 0.35 * std::sin(t * 4.0));
-    p.setPen(Qt::NoPen);
-    p.setBrush(red);
-    p.drawEllipse(badge, 5, 5);
+  const bool recording = m_mode == Mode::Recording;
+  const bool paused = recording && m_paused;
+
+  if (recording) {
+    if (paused) {
+      // Variant B: pause glyph instead of the red record dot.
+      QColor ring = control;
+      ring.setAlphaF(0.16);
+      p.setPen(Qt::NoPen);
+      p.setBrush(ring);
+      p.drawEllipse(badge, 9, 9);
+      QColor bars = control;
+      bars.setAlphaF(0.95);
+      p.setBrush(bars);
+      p.drawRoundedRect(QRectF(badge.x() - 4.5, badge.y() - 5, 2.6, 10), 1.3,
+                        1.3);
+      p.drawRoundedRect(QRectF(badge.x() + 1.9, badge.y() - 5, 2.6, 10), 1.3,
+                        1.3);
+    } else {
+      // Pulsing record dot.
+      QColor red(218, 68, 83);
+      red.setAlphaF(0.65 + 0.35 * std::sin(t * 4.0));
+      p.setPen(Qt::NoPen);
+      p.setBrush(red);
+      p.drawEllipse(badge, 5, 5);
+    }
 
     // Elapsed time, in tabular figures so it does not wobble.
     QFont labelFont = font();
     labelFont.setFeature(QFont::Tag("tnum"), 1);
     QColor label = text;
     label.setAlphaF(0.7);
-    const qint64 secs = m_recording.elapsed() / 1000;
+    const qint64 secs = activeMs() / 1000;
     p.setFont(labelFont);
     p.setPen(label);
-    p.drawText(QRectF(pill.right() - 54, pill.top(), 40, pill.height()),
+    const int timerOffset =
+        !m_keepOpen ? 94 : (m_hasPasted ? 130 : 164);
+    p.drawText(QRectF(pill.right() - timerOffset, pill.top(), 40,
+                      pill.height()),
                Qt::AlignVCenter | Qt::AlignRight,
                QStringLiteral("%1:%2").arg(secs / 60).arg(secs % 60, 2, 10,
                                                           QLatin1Char('0')));
+
+    paintWave(p, QRectF(pill.left() + 40, pill.top() + 8,
+                        m_keepOpen ? 130 : 140, pill.height() - 16));
+
+    if (buttonVisible(Button::Pause)) {
+      drawRing(Button::Pause, pauseCenter, paused ? 0.14 : 0.10);
+      if (paused) {
+        QPainterPath play;
+        play.moveTo(pauseCenter.x() - 4, pauseCenter.y() - 6);
+        play.lineTo(pauseCenter.x() - 4, pauseCenter.y() + 6);
+        play.lineTo(pauseCenter.x() + 6, pauseCenter.y());
+        play.closeSubpath();
+        p.fillPath(play, control);
+      } else {
+        QColor bars = control;
+        bars.setAlphaF(0.95);
+        p.setPen(Qt::NoPen);
+        p.setBrush(bars);
+        p.drawRoundedRect(QRectF(pauseCenter.x() - 4.5, pauseCenter.y() - 5,
+                                 2.6, 10),
+                          1.3, 1.3);
+        p.drawRoundedRect(QRectF(pauseCenter.x() + 1.9, pauseCenter.y() - 5,
+                                 2.6, 10),
+                          1.3, 1.3);
+      }
+    }
+    if (buttonVisible(Button::Done))
+      drawDone();
   } else {
     // Spinner.
     p.setPen(QPen(accent, 2, Qt::SolidLine, Qt::RoundCap));
     p.setBrush(Qt::NoBrush);
     const QRectF arc(badge.x() - 6, badge.y() - 6, 12, 12);
     p.drawArc(arc, int(-t * 360 * 16) % (360 * 16), 270 * 16);
+    paintWave(p, QRectF(pill.left() + 40, pill.top() + 8,
+                        pill.width() - 40 - 41, pill.height() - 16));
   }
 
-  const bool withLabel = m_mode == Mode::Recording;
-  paintWave(p,
-            QRectF(pill.left() + 40, pill.top() + 8,
-                   pill.width() - (withLabel ? 100 : 56), pill.height() - 16));
+  if (buttonVisible(Button::Close))
+    drawClose();
   p.restore();
 
-  if (m_vsync && (m_mode == Mode::Recording || m_mode == Mode::Busy))
+  if (m_vsync && !m_paused &&
+      (m_mode == Mode::Recording || m_mode == Mode::Busy))
     QMetaObject::invokeMethod(this, &Overlay::requestNextFrame,
                               Qt::QueuedConnection);
 }
@@ -437,9 +720,10 @@ void Overlay::paintEvent(QPaintEvent *) {
 void Overlay::paintWave(QPainter &p, const QRectF &area) {
   constexpr qreal barWidth = 3.0;
   constexpr qreal spacing = 5.0;
+  const bool paused = m_paused && m_mode == Mode::Recording;
   const qreal t = m_clock.elapsed() / 1000.0;
   const qreal phase =
-      m_mode == Mode::Recording
+      m_mode == Mode::Recording && !paused
           ? std::clamp((m_clock.elapsed() - m_lastBar) / qreal(BarPeriodMs),
                        0.0, 1.0)
           : 0.0;
@@ -462,8 +746,17 @@ void Overlay::paintWave(QPainter &p, const QRectF &area) {
       break;
   }
 
-  QColor color = wave;
+  QColor color = paused ? mixColor(wave, background, 0.50) : wave;
   p.setPen(Qt::NoPen);
+
+  if (paused) {
+    QColor line = accent;
+    line.setAlphaF(0.20);
+    p.setPen(QPen(line, 1));
+    p.drawLine(QPointF(area.left(), area.center().y()),
+               QPointF(area.right(), area.center().y()));
+    p.setPen(Qt::NoPen);
+  }
 
   for (int i = 0; i < visible; ++i) {
     const qreal x = area.right() - barWidth - i * spacing - scroll;
@@ -471,7 +764,7 @@ void Overlay::paintWave(QPainter &p, const QRectF &area) {
       break;
 
     qreal level = m_bars[i];
-    if (i == 0 && m_mode == Mode::Recording) {
+    if (i == 0 && m_mode == Mode::Recording && !paused) {
       level = std::max<qreal>(level, m_pending);
       // Grow or shrink the incoming bar over its first period instead of
       // popping it in.
@@ -487,7 +780,7 @@ void Overlay::paintWave(QPainter &p, const QRectF &area) {
     // Fade the oldest bars out towards the left edge, but keep them readable.
     const qreal edge =
         std::clamp((x - area.left()) / (area.width() * 0.3), 0.0, 1.0);
-    color.setAlphaF(minAlpha + (1.0 - minAlpha) * edge);
+    color.setAlphaF(paused ? 0.72 : minAlpha + (1.0 - minAlpha) * edge);
     p.setBrush(color);
     p.drawRoundedRect(QRectF(x, area.center().y() - h / 2, barWidth, h),
                       barWidth / 2, barWidth / 2);
@@ -498,9 +791,22 @@ void Overlay::mousePressEvent(QMouseEvent *event) {
   m_pressed = true;
   m_dragged = false;
   m_pressPos = event->position().toPoint();
+  m_pressedButton = event->button() == Qt::LeftButton
+                        ? buttonAt(logicalPoint(event->position()))
+                        : Button::None;
 }
 
 void Overlay::mouseMoveEvent(QMouseEvent *event) {
+  const Button hovered = buttonAt(logicalPoint(event->position()));
+  if (hovered != m_hoveredButton) {
+    m_hoveredButton = hovered;
+    if (hovered != Button::None)
+      setCursor(Qt::PointingHandCursor);
+    else
+      unsetCursor();
+    update();
+  }
+
   if (!m_pressed || !(event->buttons() & Qt::LeftButton))
     return;
   const QPoint delta = event->position().toPoint() - m_pressPos;
@@ -545,6 +851,8 @@ void Overlay::mouseReleaseEvent(QMouseEvent *event) {
   if (!m_pressed)
     return;
   m_pressed = false;
+  const Button pressed = m_pressedButton;
+  m_pressedButton = Button::None;
   if (m_dragged) {
     endGrab();
     if (m_canPosition) {
@@ -556,8 +864,35 @@ void Overlay::mouseReleaseEvent(QMouseEvent *event) {
     }
     return;
   }
-  if (event->button() == Qt::RightButton)
-    Q_EMIT cancelRequested();
-  else if (event->button() == Qt::LeftButton)
+
+  if (event->button() == Qt::LeftButton && pressed != Button::None) {
+    const Button released = buttonAt(logicalPoint(event->position()));
+    if (released == pressed) {
+      if (pressed == Button::Pause) {
+        Q_EMIT pauseToggled();
+      } else if (pressed == Button::Done) {
+        Q_EMIT doneRequested();
+      } else if (m_mode == Mode::Message) {
+        dismiss();
+      } else {
+        Q_EMIT cancelRequested();
+      }
+    }
+    return; // a press that started on a button must not stop the recording
+  }
+
+  if (event->button() == Qt::RightButton) {
+    if (buttonVisible(Button::Close))
+      Q_EMIT cancelRequested();
+  } else if (event->button() == Qt::LeftButton)
     Q_EMIT clicked();
+}
+
+void Overlay::leaveEvent(QEvent *event) {
+  if (m_hoveredButton != Button::None) {
+    m_hoveredButton = Button::None;
+    unsetCursor();
+    update();
+  }
+  QWidget::leaveEvent(event);
 }
