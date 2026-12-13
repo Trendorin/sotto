@@ -5,6 +5,41 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Pause media while dictating** (off by default): pauses the MPRIS players that are playing when
+  dictation starts and resumes them when the recording stops. A player the user resumes and pauses
+  again during the dictation is left alone.
+- **Indicator size**: the floating recording indicator can be set from 1× to 3× in Settings →
+  General, for large or high-DPI screens.
+- **Release action setting**: choose what letting go of the hold key does. The default, **Paste
+  text and close sound indicator window**, keeps the old push-to-talk behaviour and the compact
+  indicator with only Cancel. **Keep the sound indicator window open** pauses the same dictation
+  after inserting what was said, and the next hold continues it; the wider indicator has Play/Pause,
+  Done (finish and paste) and Cancel (discard). A short tap still starts and stops a toggle session.
+  Text recognised while the key is held is buffered and inserted on release.
+
+### Changed
+- In keep-open mode, **Cancel** is available only until the first text is inserted. After that the
+  indicator keeps only **Play** and **Done**, recenters them and narrows to close the empty gap,
+  because an already pasted text cannot be removed reliably across applications. The hint under
+  **Indicator size** now explains the controls of both release modes.
+- **Indicator size** is now a continuous slider (1×–3×) with a live value instead of a spin box
+  with 0.25 steps.
+- The floating indicator now has a subtle top-light/bottom-dark edge and a deeper shadow, so it no
+  longer blends into the desktop without a bright outline.
+- The waveform uses a brighter tone derived from the system accent, with a minimum opacity, so it
+  stays visible on dark themes and at the left edge.
+- The indicator caches its static background and eases the incoming waveform bar in, so the
+  animation stays smooth while recording.
+- On Wayland the indicator animation is now driven by the compositor's frame callbacks, so it
+  follows 60, 120, 144 Hz and other refresh rates instead of a fixed timer.
+- The Pause/Play, Done and Cancel controls use a contrast-adjusted accent and a subtle button
+  background, so they stay visible on dark themes.
+
+### Fixed
+- The settings window no longer stretches its labels and fields apart when it is tall (for example
+  tiled to the full screen height): the download log fills the free space instead.
+
 ## [2.0.1] — 2026-10-22
 
 ### Fixed

@@ -33,6 +33,12 @@ void setLiveTyping(bool on);
 int pauseMs();                 // a pause this long ends a phrase
 void setPauseMs(int ms);
 
+bool keepIndicatorOpen();      // releasing the hold key pauses instead of finishing
+void setKeepIndicatorOpen(bool on);
+
+bool pauseMedia();             // pause MPRIS players while dictating
+void setPauseMedia(bool on);
+
 bool autoPaste();              // false = copy to clipboard only
 void setAutoPaste(bool on);
 
@@ -45,6 +51,9 @@ void setInputMethod(const QString &method);
 QPointF overlayPosition();     // centre of the indicator, as a fraction of the screen
 void setOverlayPosition(const QPointF &pos);
 void resetOverlayPosition();
+
+qreal overlayScale();          // 1.0 = the current size, up to 3.0
+void setOverlayScale(qreal scale);
 
 QString modelSource();         // "huggingface" | "hf-mirror" | "custom"
 void setModelSource(const QString &source);

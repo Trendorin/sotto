@@ -52,6 +52,12 @@ void setLiveTyping(bool on) { set("live", on); }
 int pauseMs() { return std::clamp(get("pauseMs", 600).toInt(), 200, 3000); }
 void setPauseMs(int ms) { set("pauseMs", ms); }
 
+bool keepIndicatorOpen() { return get("shortcut/keepOpen", false).toBool(); }
+void setKeepIndicatorOpen(bool on) { set("shortcut/keepOpen", on); }
+
+bool pauseMedia() { return get("media/pause", false).toBool(); }
+void setPauseMedia(bool on) { set("media/pause", on); }
+
 bool autoPaste() { return get("output/paste", true).toBool(); }
 void setAutoPaste(bool on) { set("output/paste", on); }
 
@@ -64,6 +70,9 @@ void setInputMethod(const QString &method) { set("output/method", method); }
 QPointF overlayPosition() { return get("overlay/position", QPointF(0.5, 0.9)).toPointF(); }
 void setOverlayPosition(const QPointF &pos) { set("overlay/position", pos); }
 void resetOverlayPosition() { store().remove(QStringLiteral("overlay/position")); }
+
+qreal overlayScale() { return std::clamp(get("overlay/scale", 1.0).toDouble(), 1.0, 3.0); }
+void setOverlayScale(qreal scale) { set("overlay/scale", std::clamp(scale, 1.0, 3.0)); }
 
 QString modelSource() { return get("modelSource", QStringLiteral("huggingface")).toString(); }
 void setModelSource(const QString &source) { set("modelSource", source); }

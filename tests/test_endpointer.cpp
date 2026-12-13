@@ -130,6 +130,22 @@ int main()
         r.flush();
         check(r.phrases.size() == 3, "three phrases with two pauses and a stop");
     }
+    {
+        Run r;
+        r.ms(1000, 0.9f);
+        r.ms(1000, 0.0f);
+        check(r.e.heardSpeech(), "the first phrase was heard");
+        const int before = int(r.phrases.size());
+        r.ms(500, 0.9f); // a phrase in progress
+        r.e.reset();
+        check(int(r.phrases.size()) == before, "reset does not emit the phrase in progress");
+        check(r.e.heardSpeech(), "reset keeps the heardSpeech flag");
+        r.ms(1000, 0.0f);
+        check(int(r.phrases.size()) == before, "reset drops the phrase in progress");
+        r.ms(1000, 0.9f);
+        r.ms(1000, 0.0f);
+        check(int(r.phrases.size()) == before + 1, "a new phrase works after reset");
+    }
 
     QString text;
     Text::append(text, QStringLiteral("Привет"));

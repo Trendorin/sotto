@@ -8,6 +8,11 @@ asks you to confirm it through the GlobalShortcuts portal.
 - **Tap** records until the next tap.
 - **Hold** records while the key is down.
 
+By default, letting go of a held key finishes the dictation and pastes it. Set **When I release
+the key** to **Keep the sound indicator window open** in **Settings → Recording and pasting**:
+releasing then pauses the same dictation after inserting what was said, and the next hold continues
+it. A short tap starts and stops a toggle session in either mode.
+
 On niri, Hyprland, sway and other compositors that bind keys in their own config, the settings
 show the lines to add instead; see [Tiling compositors](desktops.md). Any key can also run
 `sotto --toggle`, set in your desktop's own shortcut settings.
@@ -21,7 +26,16 @@ piece, which helps punctuation.
 
 Turn **Type each phrase as soon as I pause** off to get everything in one paste when the recording
 stops. The phrases are still recognised while you speak, so even then you only wait for the last
-one.
+one. While the keyboard shortcut is held, recognised phrases are buffered and typed when you
+release it; a tap/toggle session types them live.
+
+## Media playback
+
+**Pause media while I dictate** pauses the players that are playing when dictation starts and
+resumes them when the recording stops. It uses MPRIS - players without it keep playing.
+
+Only players that were already playing are touched. If you resume one of them yourself and pause it
+again during the dictation, it is left paused afterwards.
 
 ## Pasting
 
@@ -45,8 +59,22 @@ clipboard** turns pasting off; the whole text is then copied when the recording 
 ## The indicator
 
 While recording, a small indicator floats above the windows without taking focus (a layer-shell
-surface on Wayland, also on tiling compositors). Drag it to move it, click it to stop,
-right-click to cancel.
+surface on Wayland, also on tiling compositors). Drag it to move it.
+
+By default the indicator is the compact pill: the timer, the waveform and **Cancel (×)**. Letting
+go of a held key finishes the dictation and pastes it. With **Keep the sound indicator window
+open** enabled, releasing pauses the same dictation after inserting what was said; hold again to
+continue. The wider indicator then adds **Play/Pause** and **Done (✓)**, which finishes and pastes.
+**Cancel (×)** discards the dictation or dismisses a message, and a right-click also cancels while
+it is available. In keep-open mode it is available only until the first text is inserted: a paste
+cannot be undone reliably, so after that the indicator keeps only **Play** and **Done**. The pause
+button is hidden while the shortcut is held; a short tap starts and stops a toggle session in
+either mode. The timer freezes while paused.
+
+**Indicator size** in **Settings → General** makes it 1×–3× larger, for large or high-DPI screens.
+A subtle top-light/bottom-dark edge and a deeper shadow keep it readable on any background. The
+waveform uses a brighter shade of the system accent, with a minimum opacity, so it stays visible,
+and its animation follows the display's refresh rate while recording.
 
 ## Vocabulary
 

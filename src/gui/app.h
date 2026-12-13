@@ -9,6 +9,7 @@
 
 class GlobalShortcut;
 class Listener;
+class MediaPause;
 class ModelDownloader;
 class Overlay;
 class Recorder;
@@ -31,10 +32,13 @@ public:
     void command(const QString &cmd); // "toggle", "start", "stop", "cancel", "settings", "uninstall", "quit"
 
 private:
-    enum class State { Idle, Recording, Finishing };
+    enum class State { Idle, Recording, Paused, Finishing };
 
     void toggle();
+    void togglePause();
     void startRecording();
+    void pauseDictation();
+    void resumeDictation();
     void stopRecording();
     void cancel();
     void showSettings();
@@ -49,6 +53,8 @@ private:
     void onTranscriptionFailed(quint64 session, const QString &message);
     void finishIfDone();
     void deliver(const QString &text);
+    void queueOrDeliverLive(const QString &chunk);
+    void flushLiveQueue();
     void onError(const QString &message);
     void notify(const QString &title, const QString &body, bool warning = false);
     void scheduleUnload();
@@ -61,9 +67,11 @@ private:
     TextOutput *m_output;
     GlobalShortcut *m_shortcut;
     ModelDownloader *m_downloader;
+    MediaPause *m_media;
     Overlay *m_overlay;
     QSystemTrayIcon *m_tray;
     QAction *m_toggleAction;
+    QAction *m_pauseAction;
     QAction *m_cancelAction;
     QPointer<SettingsDialog> m_settings;
 
@@ -77,9 +85,12 @@ private:
     int m_pending = 0;        // phrases with the Transcriber
     int m_phrases = 0;        // recognised, not empty
     QString m_typed;          // the phrases joined into one text, as typed (Whisper's context too)
+    QString m_pasted;         // the part of m_typed already sent to the target window
+    QStringList m_liveQueue;  // recognised while the shortcut is held, inserted on release
 
     QTimer m_unloadTimer;
     QElapsedTimer m_pressClock;
     bool m_keyDown = false;
     bool m_seenRelease = false; // compositor reports key release => hold-to-talk works
+    bool m_resuming = false;    // a microphone error while resuming must not cancel the session
 };

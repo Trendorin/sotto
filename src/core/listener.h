@@ -21,6 +21,8 @@ public:
     // Starts a new session and returns its number; phrases of older sessions are never reported.
     quint64 start(int pauseMs);
     void feed(const QList<float> &samples);
+    // Flushes the phrase in progress and resets the detector, keeping the session and heardSpeech.
+    void pause();
     void finish(); // reports the last phrase, then finished()
     void cancel();
 

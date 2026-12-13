@@ -18,18 +18,23 @@ Voice typing for Linux, local and fast.
 
 <p align="center"><img src=".github/assets/screenshot.png" width="620" alt="Sotto settings: GigaAM v3 downloaded and ready, its source and the download log"></p>
 
-Press a key, speak, and the text appears where the cursor is — phrase by phrase, while you are
-still talking. Sotto (as in *sotto voce*) lives in the tray, listens only while you hold or toggle
-its key, recognises speech on your computer and types the result into the active window.
+Press a key, speak, and the text appears where the cursor is — phrase by phrase while you talk, or
+when you release a held key. Sotto (as in *sotto voce*) lives in the tray, listens only while you
+hold or toggle its key, recognises speech on your computer and types the result into the active
+window.
 
 ## Features
 
-- **Live typing**: every phrase is recognised and typed as soon as you pause, not after the
-  recording. Or, if you prefer, everything at once when you stop.
+- **Live typing**: every phrase is recognised and typed as soon as you pause; on push-to-talk,
+  when you release the key. Or, if you prefer, everything at once when you stop.
 - **Modern models**: GigaAM v3, the most accurate open model for Russian, and Parakeet TDT v3 for
   25 European languages, both with punctuation and fast on an ordinary processor (sherpa-onnx).
   Whisper for 99 languages, on the GPU through Vulkan (whisper.cpp).
-- Tap the key to start and stop, or hold it while you speak.
+- Tap the key to start and stop, or hold it while you speak. By default, releasing a held key
+  finishes and pastes; with **Keep the sound indicator window open**, releasing pauses and the next
+  hold continues the same dictation.
+- **Pause media**: if you want, pauses MPRIS-compatible players while you dictate and resumes them
+  when the recording stops.
 - Recognition runs locally. Audio stays in memory and is never written to disk or sent anywhere.
 - Made for Wayland: on KDE, GNOME and COSMIC the hotkey and pasting go through the desktop portals,
   with no root. On **niri, Hyprland, sway** and other tiling compositors Sotto shows the binding
@@ -86,11 +91,21 @@ git clone https://github.com/Trendorin/sotto && cd sotto
    v3 Turbo** with a GPU).
 2. The default key is **Meta+Space**; change it with **Change…** in the settings. On niri,
    Hyprland or sway the settings show the line to add to your config instead.
-3. Speak. Each phrase is typed into the active window as soon as you pause.
+3. Speak. Each phrase is typed into the active window as soon as you pause; while holding the key,
+   the phrases are inserted when you release it.
 
 On KDE, GNOME and COSMIC the first paste asks for "remote control" permission: that is the portal
 Sotto uses to press Ctrl+V. Tick **Remember**; without it the text stays in the clipboard. Drag the
-indicator to move it, click it to stop, right-click to cancel.
+indicator to move it. By default, letting go of a held key finishes the dictation and pastes it
+(**Paste text and close sound indicator window**); the compact indicator shows only **Cancel**.
+Set **When I release the key** in **Settings → Recording and pasting** to **Keep the sound
+indicator window open** to make releasing pause the same dictation after inserting what you said;
+hold again to continue, and use **Play**/**Done**. A short tap starts and stops a toggle session in
+either mode. In keep-open, **Cancel** (or a right-click) works only until the first text is
+inserted; after that a paste cannot be undone reliably, so only **Play** and **Done** remain. Its
+soft edge and deeper shadow keep it visible on any background, and its size (1× to 3×) is in
+**Settings → General**. The waveform follows the system accent in a brighter shade, so it stays
+readable, and its animation follows the display's refresh rate.
 
 ```sh
 sotto --toggle    # start or stop; bind it to any key in your desktop or compositor
@@ -122,13 +137,13 @@ folder into `~/.local/share/sotto/models/`.
 
 ## How it works
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/flow-dark.svg"><img src=".github/assets/flow-light.svg" width="100%" alt="Hotkey, recording in memory, Silero VAD cuts phrases at the pauses, GigaAM, Parakeet or Whisper recognises each one, the text is typed while you speak"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/flow-dark.svg"><img src=".github/assets/flow-light.svg" width="100%" alt="Hotkey, recording in memory, Silero VAD cuts phrases at the pauses, GigaAM, Parakeet or Whisper recognises each one, the text is typed while you speak or when you release the hold key"></picture>
 
 Audio is recorded into memory at 16 kHz. Silero VAD rates every 32 ms and ends a phrase at a pause;
 the phrase goes to the recogniser on its own thread while the microphone keeps listening, and its
-text is typed as soon as it is ready. GigaAM and Parakeet run on ONNX Runtime (sherpa-onnx),
-Whisper on the GPU (Vulkan) or the best CPU variant. The model starts loading while you are still
-talking.
+text is typed as soon as it is ready — or when you release the hold key. GigaAM and Parakeet run on
+ONNX Runtime (sherpa-onnx), Whisper on the GPU (Vulkan) or the best CPU variant. The model starts
+loading while you are still talking.
 
 ## Privacy
 

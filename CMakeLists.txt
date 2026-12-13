@@ -46,6 +46,7 @@ set(SOTTO_SOURCES
     src/gui/settingsdialog.cpp
     src/gui/uninstaller.cpp
     src/system/desktop.cpp
+    src/system/media.cpp
     src/system/output.cpp
     src/system/portal.cpp
     src/system/shortcut.cpp

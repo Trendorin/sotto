@@ -32,6 +32,8 @@ public:
     QList<float> push(const float *frame, float speechProbability);
     // The phrase in progress, if it has enough speech; then starts over.
     QList<float> flush();
+    // Drops the phrase in progress (for a pause that already flushed it), keeping heardSpeech.
+    void reset();
 
     bool inPhrase() const { return m_active; }
     bool heardSpeech() const { return m_heard; } // some phrase had enough speech

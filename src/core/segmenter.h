@@ -19,6 +19,7 @@ public:
 
     QList<QList<float>> feed(const QList<float> &samples);
     QList<QList<float>> finish(); // the rest, including a phrase cut short by the end of the audio
+    void reset(); // start a fresh phrase after a pause, keeping heardSpeech
     bool heardSpeech() const { return m_endpointer.heardSpeech(); }
 
 private:
